@@ -52,6 +52,7 @@ import com.example.control.ClickTuning
 import com.example.control.Command
 import com.example.control.CommandList
 import com.example.control.PinchTelemetry
+import com.example.gesture.CameraFacing
 import com.example.gesture.ClickTrigger
 import com.example.control.ScrollTuning
 import com.example.power.PowerMode
@@ -107,6 +108,8 @@ fun StarkControlCenter(
     scrollTuning: ScrollTuning,
     onToggleEngine: (Boolean) -> Unit,
     clickTrigger: ClickTrigger = ClickTrigger.DEFAULT,
+    cameraFacing: CameraFacing = CameraFacing.DEFAULT,
+    onCameraFacingChange: (CameraFacing) -> Unit = {},
     onClickTriggerChange: (ClickTrigger) -> Unit = {},
     onClickTuningChange: (ClickTuning) -> Unit,
     onScrollTuningChange: (ScrollTuning) -> Unit,
@@ -150,7 +153,8 @@ fun StarkControlCenter(
             item { SectionTitle("Réglage du pincement", "La course de votre main s'apprend seule.") }
             item {
                 PinchCard(
-                    status.pinch, clickTrigger, onClickTriggerChange,
+                    status.pinch, cameraFacing, onCameraFacingChange,
+                    clickTrigger, onClickTriggerChange,
                     clickTuning, onClickTuningChange
                 )
             }
@@ -433,6 +437,8 @@ private fun Metric(label: String, value: String, modifier: Modifier = Modifier) 
 @Composable
 private fun PinchCard(
     click: PinchTelemetry,
+    facing: CameraFacing,
+    onFacingChange: (CameraFacing) -> Unit,
     trigger: ClickTrigger,
     onTriggerChange: (ClickTrigger) -> Unit,
     tuning: ClickTuning,
@@ -520,6 +526,17 @@ private fun PinchCard(
 
         // Le réglage reste accessible pendant la calibration : « Souple » est précisément ce dont
         // a besoin quelqu'un dont les appuis ne partent pas, et donc dont la main est mal suivie.
+        Spacer(Modifier.height(14.dp))
+        // La caméra vient en premier : elle décide d'où la main est vue, donc de tout le reste.
+        ChoicePicker(
+            title = "Caméra",
+            options = CameraFacing.entries,
+            current = facing,
+            label = { it.label },
+            description = { it.description },
+            onPick = onFacingChange
+        )
+
         Spacer(Modifier.height(14.dp))
         // Le choix du geste lui-même vient avant sa fermeté : régler la seconde sans savoir
         // laquelle des deux on règle n'aurait pas de sens.

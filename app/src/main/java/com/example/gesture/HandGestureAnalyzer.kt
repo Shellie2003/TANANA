@@ -99,7 +99,12 @@ interface HandGestureListener {
  */
 class HandGestureAnalyzer(
     private val context: Context,
-    private val listener: HandGestureListener
+    private val listener: HandGestureListener,
+    /**
+     * Quelle caméra alimente l'analyse. Détermine le miroir, et **seulement** lui : voir
+     * [CameraFacing] pour l'explication de la convention de coordonnées.
+     */
+    private val facing: CameraFacing = CameraFacing.DEFAULT
 ) : ImageAnalysis.Analyzer {
 
     private companion object {
@@ -538,6 +543,10 @@ class HandGestureAnalyzer(
         val outWidth = if (quarterTurn) height else width
         val outHeight = if (quarterTurn) width else height
 
+        // La matrice n'est recalculée qu'au changement de rotation, et la caméra n'entre pas dans
+        // la clé : `facing` est fixé à la construction, et le service reconstruit l'analyseur quand
+        // le réglage change. Si cela devait cesser d'être vrai, cette clé deviendrait fausse — une
+        // image non mise en miroir serait traitée avec la matrice de l'autre caméra.
         if (rotationDegrees != lastRotationDegrees) {
             lastRotationDegrees = rotationDegrees
             frameMatrix.reset()
@@ -547,7 +556,12 @@ class HandGestureAnalyzer(
             // droite. MediaPipe déduisant la latéralité de l'image, l'erreur serait invisible à la
             // compilation et fausserait le suivi.
             frameMatrix.postRotate(rotationDegrees.toFloat())
-            frameMatrix.postScale(-1f, 1f, width / 2f, height / 2f)
+            // Miroir seulement si la caméra regarde l'utilisateur. La caméra arrière regarde dans
+            // la même direction que lui : son image est déjà orientée comme ce qu'il voit, et un
+            // miroir y introduirait l'inversion qu'il corrige de l'autre côté.
+            if (facing.mirrored) {
+                frameMatrix.postScale(-1f, 1f, width / 2f, height / 2f)
+            }
 
             // `Bitmap.createBitmap(source, …, matrix, true)` calculait lui-même les bornes de
             // l'image transformée et l'y recadrait. En dessinant sur un canevas, ce recadrage est

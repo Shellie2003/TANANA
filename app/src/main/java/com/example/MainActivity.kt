@@ -23,6 +23,7 @@ import androidx.core.content.ContextCompat
 import com.example.control.Command
 import com.example.control.BindingsStore
 import com.example.control.ClickTuning
+import com.example.gesture.CameraFacing
 import com.example.gesture.ClickTrigger
 import com.example.control.ScrollTuning
 import com.example.control.CommandList
@@ -63,6 +64,7 @@ class MainActivity : ComponentActivity() {
     private var commands by mutableStateOf(CommandList())
     private var clickTuning by mutableStateOf(ClickTuning.DEFAULT)
     private var clickTrigger by mutableStateOf(ClickTrigger.DEFAULT)
+    private var cameraFacing by mutableStateOf(CameraFacing.DEFAULT)
     private var scrollTuning by mutableStateOf(ScrollTuning.DEFAULT)
 
     private val requestCamera = registerForActivityResult(
@@ -80,6 +82,7 @@ class MainActivity : ComponentActivity() {
         commands = bindingsStore.loadCommands()
         clickTuning = bindingsStore.loadClickTuning()
         clickTrigger = bindingsStore.loadClickTrigger()
+        cameraFacing = bindingsStore.loadCameraFacing()
         scrollTuning = bindingsStore.loadScrollTuning()
         refreshPermissions()
 
@@ -112,9 +115,11 @@ class MainActivity : ComponentActivity() {
                         commands = commands,
                         clickTuning = clickTuning,
                         clickTrigger = clickTrigger,
+                        cameraFacing = cameraFacing,
                         scrollTuning = scrollTuning,
                         onToggleEngine = ::toggleEngine,
                         onClickTriggerChange = ::applyClickTrigger,
+                        onCameraFacingChange = ::applyCameraFacing,
                         onClickTuningChange = ::applyClickTuning,
                         onScrollTuningChange = ::applyScrollTuning,
                         onToggleCommand = ::toggleCommand
@@ -244,6 +249,18 @@ class MainActivity : ComponentActivity() {
      * La garder après un changement de geste ferait juger une ouverture de main contre la
      * référence d'un pincement, ce qui ne déclencherait rien.
      */
+    /**
+     * Enregistre la caméra qui capte la main.
+     *
+     * Le service est redémarré : l'analyseur porte le miroir, qui dépend de la caméra, et la
+     * liaison doit être défaite pour que l'autre objectif soit choisi.
+     */
+    private fun applyCameraFacing(facing: CameraFacing) {
+        cameraFacing = facing
+        bindingsStore.saveCameraFacing(facing)
+        if (StarkVisionService.isRunning) StarkVisionService.start(this)
+    }
+
     private fun applyClickTrigger(trigger: ClickTrigger) {
         clickTrigger = trigger
         bindingsStore.saveClickTrigger(trigger)

@@ -118,6 +118,56 @@ défilement, en balayage, en glisser-déposer — exactement comme il le fait d'
 vitre. Il n'y a donc ni geste de défilement ni geste de balayage à distinguer : il y a un doigt, et
 Android sait déjà quoi faire d'un doigt.
 
+#### La caméra arrière, et le défaut qu'elle supprime
+
+Le défaut de la caméra frontale n'est pas dans la mesure : c'est que **la main se trouve entre
+l'œil et l'écran**. On masque précisément ce qu'on pilote. Aucun filtrage, aucun seuil et aucun
+geste ne corrige cela, et c'est resté le défaut non traité de toute l'approche.
+
+La caméra arrière le supprime entièrement : la main passe derrière l'appareil, l'écran reste
+dégagé, et le geste se rapproche de ce que fait une main droite qui se sert d'un téléphone. S'y
+ajoute un avantage matériel — sur tout téléphone le capteur arrière est meilleur que l'avant, et la
+qualité des points de repère en dépend directement.
+
+**Trois inconnues, et elles sont physiques, pas logicielles.** Elles ne se mesurent pas en harnais,
+et le réglage existe pour qu'un appareil réel y réponde en quelques secondes :
+
+1. **La distance minimale de mise au point.** L'objectif principal arrière ne fait généralement pas
+   le point en dessous de 10 à 20 cm. Une main juste derrière l'appareil, « comme si elle touchait
+   l'écran », serait floue — et des points de repère flous ne valent rien. La main devra
+   probablement se tenir à 20-30 cm, ce qui reste plus reposant que tendue devant l'écran.
+2. **Quelle face de la main est vue.** Paume vers l'écran, la caméra voit le **dos** de la main, que
+   le modèle gère moins bien. Doigts pointés vers l'objectif, la main est vue en raccourci — le pire
+   cas pour l'estimation.
+3. **L'appareil doit être tenu ou posé** par l'autre main. Le gain n'est donc franc que sur un
+   support, ou si toucher l'écran n'est pas une option.
+
+C'est pourquoi **la caméra avant reste le défaut**, et ce n'est pas un désaveu : faire d'une
+configuration que je ne peux pas vérifier le comportement par défaut livrerait une panne par défaut
+sur les appareils où elle ne marche pas. Le changement est à un appui dans les réglages.
+
+##### Le miroir, seul endroit où l'erreur serait silencieuse
+
+La caméra frontale regarde l'utilisateur : dans l'image brute, sa main droite apparaît à gauche,
+comme sur une photo de quelqu'un qui vous fait face. Sans miroir, déplacer la main vers sa droite
+ferait aller le curseur vers la gauche — c'est pour cela que le miroir existe.
+
+La caméra arrière regarde dans la **même direction que l'utilisateur**. Son image est donc déjà
+orientée comme ce qu'il voit, et un miroir y introduirait exactement l'inversion qu'il corrige de
+l'autre côté. Rien ne planterait : le curseur partirait simplement du mauvais côté.
+
+Un commentaire du code affirmait que le miroir touchait aussi la latéralité déduite par MediaPipe.
+Vérification faite, **l'étiquette main gauche / main droite n'est lue nulle part** dans
+l'application, et le modèle est entraîné sur les deux mains dans toutes les orientations. C'est donc
+la seule convention de coordonnées qui est en jeu, et elle est désormais fixée par des tests plutôt
+que par un commentaire.
+
+Deux conséquences d'ordre, moins visibles et corrigées ici : l'analyseur porte le miroir, donc il
+est **reconstruit** au changement de caméra, sans quoi le réglage n'aurait aucun effet — le service
+redémarre mais la caméra reste liée. Et il est construit **après** que la caméra ait répondu : sur
+un appareil dépourvu de l'objectif demandé, le repli sur l'autre laisserait sinon un analyseur réglé
+pour une caméra et des images venant de l'autre.
+
 #### Le curseur a reculé à la base de l'index, et pourquoi il a fallu
 
 Le clic par défaut est désormais **l'ouverture de la main**. Le choix vient de l'usage : le maintien

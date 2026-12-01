@@ -1,14 +1,16 @@
 package com.example.control
 
 import android.content.Context
+import com.example.gesture.CameraFacing
 import com.example.gesture.ClickTrigger
 
 /**
  * Persistance des préférences.
  *
- * Il n'y en a que trois, et c'est le signe le plus net de la refonte : la liste des commandes du
- * panneau, la fermeté du pincement et la vivacité du défilement. Les associations geste → action
- * ont disparu avec les poses qu'elles associaient, et les deux réglages restants portent sur la
+ * Il n'y en a que cinq, et c'est le signe le plus net de la refonte : la liste des commandes du
+ * panneau, la caméra qui capte la main, le geste du clic, sa fermeté et la vivacité du défilement.
+ * Les associations geste → action ont disparu avec les poses qu'elles associaient, et les réglages
+ * restants portent sur la
  * **sensation** du geste, jamais sur sa reconnaissance — aucun ne peut donc rendre un geste
  * impossible.
  *
@@ -30,6 +32,13 @@ class BindingsStore(context: Context) {
 
     fun saveCommands(commands: CommandList) {
         prefs.edit().putString(KEY_COMMANDS, commands.serialize()).apply()
+    }
+
+    fun loadCameraFacing(): CameraFacing =
+        CameraFacing.fromId(prefs.getString(KEY_CAMERA_FACING, null))
+
+    fun saveCameraFacing(facing: CameraFacing) {
+        prefs.edit().putString(KEY_CAMERA_FACING, facing.id).apply()
     }
 
     fun loadClickTrigger(): ClickTrigger =
@@ -56,6 +65,7 @@ class BindingsStore(context: Context) {
             .remove(KEY_COMMANDS)
             .remove(KEY_CLICK_TUNING)
             .remove(KEY_CLICK_TRIGGER)
+            .remove(KEY_CAMERA_FACING)
             .remove(KEY_SCROLL_TUNING)
             .apply()
     }
@@ -70,6 +80,7 @@ class BindingsStore(context: Context) {
         const val KEY_COMMANDS = "panel_commands"
         const val KEY_CLICK_TUNING = "click_tuning"
         const val KEY_CLICK_TRIGGER = "click_trigger"
+        const val KEY_CAMERA_FACING = "camera_facing"
         const val KEY_SCROLL_TUNING = "scroll_tuning"
     }
 }

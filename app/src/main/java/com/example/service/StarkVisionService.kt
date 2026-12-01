@@ -43,6 +43,7 @@ import com.example.control.PinchTelemetry
 import com.example.control.Pointer
 import com.example.control.PointerEvent
 import com.example.control.SystemAction
+import com.example.gesture.CameraFacing
 import com.example.gesture.ClickTrigger
 import com.example.gesture.HandGestureAnalyzer
 import com.example.gesture.HandGestureListener
@@ -87,6 +88,12 @@ class StarkVisionService : Service(), LifecycleOwner, HandGestureListener {
 
     /** Geste qui enfonce le bouton. Relu à chaque démarrage du service. */
     private var clickTrigger = ClickTrigger.DEFAULT
+
+    /** Caméra choisie, relue à chaque démarrage du service. */
+    private var cameraFacing = CameraFacing.DEFAULT
+
+    /** Caméra avec laquelle l'analyseur en place a été construit, pour détecter un changement. */
+    private var boundFacing: CameraFacing? = null
 
     private val panel = CommandPanel()
 
@@ -325,12 +332,45 @@ class StarkVisionService : Service(), LifecycleOwner, HandGestureListener {
      * tôt. Celles qui précèdent la disponibilité du modèle sont ignorées sans frais.
      */
     private fun startCamera() {
-        if (analyzer == null) {
-            analyzer = HandGestureAnalyzer(applicationContext, this)
-            refreshPowerState()
+        // Changement de caméra : l'analyseur porte le miroir, donc il doit être reconstruit, et la
+        // liaison défaite pour que l'autre objectif soit choisi. Sans ce test, changer le réglage
+        // n'aurait aucun effet visible — le service redémarre, mais la caméra reste liée.
+        if (analyzer != null && boundFacing != cameraFacing) {
+            Log.i(TAG, "Caméra : ${boundFacing?.label} -> ${cameraFacing.label}")
+            unbindCamera()
+            analyzer?.close()
+            analyzer = null
         }
         bindCamera()
-        analyzer?.let { engine -> cameraExecutor.execute { engine.prepare() } }
+    }
+
+    private fun selectorOf(facing: CameraFacing): CameraSelector = when (facing) {
+        CameraFacing.FRONT -> CameraSelector.DEFAULT_FRONT_CAMERA
+        CameraFacing.REAR -> CameraSelector.DEFAULT_BACK_CAMERA
+    }
+
+    /**
+     * La caméra demandée, ou l'autre si elle n'existe pas.
+     *
+     * Sans ce repli, `bindToLifecycle` lève une exception et le service s'arrête : l'utilisateur
+     * verrait une application devenue muette après un changement de réglage, sans aucun moyen de
+     * relier l'un à l'autre. Un téléphone sans objectif frontal est rare, mais une tablette ou un
+     * appareil posé sur un support ne sont pas des cas d'école.
+     */
+    private fun resolveFacing(
+        provider: ProcessCameraProvider,
+        wanted: CameraFacing
+    ): CameraFacing {
+        val available = runCatching { provider.hasCamera(selectorOf(wanted)) }.getOrDefault(false)
+        if (available) return wanted
+        val fallback = if (wanted == CameraFacing.FRONT) CameraFacing.REAR else CameraFacing.FRONT
+        return if (runCatching { provider.hasCamera(selectorOf(fallback)) }.getOrDefault(false)) {
+            fallback
+        } else {
+            // Aucune des deux : on tente tout de même la demandée, pour que l'échec vienne de
+            // bindToLifecycle et soit journalisé avec sa cause réelle.
+            wanted
+        }
     }
 
     private fun unbindCamera() {
@@ -341,15 +381,33 @@ class StarkVisionService : Service(), LifecycleOwner, HandGestureListener {
         Log.i(TAG, "Caméra déliée : écran éteint, aucune consommation de capteur")
     }
 
+    /**
+     * Lie la caméra, et construit l'analyseur **une fois la caméra réellement choisie**.
+     *
+     * L'ordre importe et il a été corrigé : l'analyseur porte le miroir, qui dépend de la caméra.
+     * Le construire avant de savoir laquelle répond laisserait, sur un appareil dépourvu de
+     * l'objectif demandé, un analyseur réglé pour une caméra et des images venant de l'autre — un
+     * curseur inversé, sans rien pour le signaler.
+     */
     private fun bindCamera() {
         if (cameraBound) return
-        val handAnalyzer = analyzer ?: return
 
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
             try {
                 val provider = future.get()
                 cameraProvider = provider
+                val actualFacing = resolveFacing(provider, cameraFacing)
+                if (actualFacing != cameraFacing) {
+                    Log.w(TAG, "Caméra ${cameraFacing.label} absente : repli sur ${actualFacing.label}")
+                }
+                if (analyzer == null || boundFacing != actualFacing) {
+                    analyzer?.close()
+                    analyzer = HandGestureAnalyzer(applicationContext, this, actualFacing)
+                    refreshPowerState()
+                }
+                val handAnalyzer = analyzer ?: return@addListener
+                cameraExecutor.execute { handAnalyzer.prepare() }
 
                 val resolutionSelector = ResolutionSelector.Builder()
                     .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
@@ -369,7 +427,8 @@ class StarkVisionService : Service(), LifecycleOwner, HandGestureListener {
                 imageAnalysis.setAnalyzer(cameraExecutor, handAnalyzer)
 
                 provider.unbindAll()
-                provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, imageAnalysis)
+                provider.bindToLifecycle(this, selectorOf(actualFacing), imageAnalysis)
+                boundFacing = actualFacing
                 lifecycleRegistry.currentState = Lifecycle.State.RESUMED
                 cameraBound = true
                 Log.i(TAG, "Contrôle gestuel système actif")
@@ -385,6 +444,7 @@ class StarkVisionService : Service(), LifecycleOwner, HandGestureListener {
         commands = bindingsStore.loadCommands()
         commandLabels = commands.labels()
         clickTrigger = bindingsStore.loadClickTrigger()
+        cameraFacing = bindingsStore.loadCameraFacing()
         pointer = Pointer(
             detector = PinchDetector(bindingsStore.loadClickTuning().toConfig(clickTrigger)),
             // Le maintien ne clique que sur quelque chose de réellement cliquable. Le sondage est
